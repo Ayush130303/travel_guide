@@ -43,6 +43,10 @@ def create_distance_matrix(places):
                 places[j].lat,
                 places[j].lon
             )
+    print("Distance Matrix:")
+
+    for row in distance_matrix:
+        print(row)
 
     return distance_matrix
 

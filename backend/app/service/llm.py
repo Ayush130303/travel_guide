@@ -1,5 +1,7 @@
+
 import os
-from openai import OpenAI
+
+from openai import OpenAI, RateLimitError
 from dotenv import load_dotenv
 
 
@@ -16,12 +18,9 @@ def generate_route_advice(route_points, total_distance):
     places = []
 
     for point in route_points:
-
         places.append(point["name"])
 
-
     distance_km = round(total_distance / 1000, 2)
-
 
     prompt = f"""
 You are an AI travel assistant.
@@ -68,12 +67,32 @@ Do not invent distances.
 Do not modify the confirmed route.
 """
 
+    try:
 
-    response = client.responses.create(
-        model="gpt-5.6-luna",
-        input=prompt
-    )
+        response = client.responses.create(
+            model="gpt-5.6-luna",
+            input=prompt
+        )
 
+        return response.output_text
 
-    return response.output_text
+    except RateLimitError as e:
 
+        print("\nOPENAI API ERROR:")
+        print(e)
+
+        return (
+            "AI route advice is currently unavailable because "
+            "the OpenAI API has no remaining credits. "
+            "The optimized route was calculated successfully."
+        )
+
+    except Exception as e:
+
+        print("\nOPENAI API ERROR:")
+        print(e)
+
+        return (
+            "AI route advice is temporarily unavailable. "
+            "The optimized route was calculated successfully."
+        )

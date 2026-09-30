@@ -1,5 +1,5 @@
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 
 from schema.place_schema import RouteRequest
 
@@ -22,106 +22,165 @@ def travel_planner(request: RouteRequest):
     places = request.places
     current_location = request.current_location
 
-
     # --------------------------------
-    # STEP 1: Create distance matrix
+    # Create distance matrix
     # --------------------------------
 
-    dist_matrix = create_distance_matrix(
-        current_location,
-        places
-    )
+    try:
+        dist_matrix = create_distance_matrix(
+            current_location,
+            places
+        )
 
+    except ValueError as e:
+        raise HTTPException(
+            status_code=400,
+            detail=str(e)
+        )
 
-    print("Distance Matrix:")
+    except Exception as e:
+        print("DISTANCE MATRIX ERROR:", e)
+
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to create distance matrix."
+        )
+
+    print("\nDistance Matrix:")
 
     for row in dist_matrix:
         print(row)
 
+    # --------------------------------
+    # Check for None values
+    # --------------------------------
+
+    for i in range(len(dist_matrix)):
+        for j in range(len(dist_matrix[i])):
+            if dist_matrix[i][j] is None:
+                print(
+                    f"WARNING: No route between "
+                    f"location {i} and location {j}"
+                )
 
     # --------------------------------
-    # STEP 2: Find optimized route
+    # Run TSP
     # --------------------------------
 
-    route, dist = tsp(dist_matrix)
+    try:
+        route, dist = tsp(dist_matrix)
 
+    except ValueError as e:
+        raise HTTPException(
+            status_code=400,
+            detail=str(e)
+        )
 
-    print("Route:", route)
+    except Exception as e:
+        print("TSP ERROR:", e)
+
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to optimize route."
+        )
+
+    print("\nRoute:", route)
     print("Distance:", dist)
 
-
     # --------------------------------
-    # STEP 3: Convert route indexes
-    # into actual places
+    # Convert route indexes to places
     # --------------------------------
 
     route_points = []
 
-
     for index in route:
 
         if index == 0:
-
             route_points.append({
                 "name": "Current Location",
-                "lat": current_location.lat,
-                "lon": current_location.lon
+                "lat": float(current_location.lat),
+                "lon": float(current_location.lon)
             })
 
         else:
-
             place = places[index - 1]
 
             route_points.append({
                 "name": place.name,
-                "lat": place.lat,
-                "lon": place.lon
+                "lat": float(place.lat),
+                "lon": float(place.lon)
             })
 
+    # --------------------------------
+    # Print route points
+    # --------------------------------
 
-    print("Route Points:")
+    print("\nRoute Points:")
 
     for point in route_points:
         print(point)
 
-
     # --------------------------------
-    # STEP 4: Get actual road geometry
-    # from OpenRouteService
+    # Create route geometry
     # --------------------------------
 
-    geometry = create_route_geometry(route_points)
+    try:
+        geometry = create_route_geometry(route_points)
 
+    except Exception as e:
+        print("ROUTE GEOMETRY ERROR:", e)
+
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to create route geometry."
+        )
 
     # --------------------------------
-    # STEP 5: Ask LLM for travel advice
+    # Generate AI advice
     # --------------------------------
+
+    # llm.py handles OpenAI errors internally.
+    # AI failure should not stop the route response.
 
     ai_response = generate_route_advice(
         route_points,
         dist
     )
 
-
-    print("AI Response:")
+    print("\nAI Response:")
     print(ai_response)
 
+    # --------------------------------
+    # Print selected locations
+    # --------------------------------
+
+    print("\nSelected locations:")
+
+    print(
+        "0 - Current Location:",
+        current_location.lat,
+        current_location.lon
+    )
+
+    for i, place in enumerate(places):
+        print(
+            i + 1,
+            "-",
+            place.name,
+            "| lat:",
+            place.lat,
+            "| lon:",
+            place.lon
+        )
 
     # --------------------------------
-    # STEP 6: Return everything
+    # Return response
     # --------------------------------
 
     return {
-
         "route": route,
-
         "total_distance": dist,
-
         "route_points": route_points,
-
         "geometry": geometry,
-
         "ai": ai_response
-
     }
-
